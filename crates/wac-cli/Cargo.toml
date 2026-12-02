@@ -1,0 +1,12 @@
+[package]
+name = "wac-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLI for the wac plugin orchestrator"
+
+[dependencies]
+wac-core = { path = "../wac-core" }
+wac-host = { path = "../wac-host" }
+anyhow = "1"
+serde_json = "1"

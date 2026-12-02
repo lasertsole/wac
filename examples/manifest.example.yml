@@ -1,0 +1,29 @@
+# 类 dsh cordis.yml 的插件树声明（wac-host::Manifest 可解析）
+# 对应 dsh 的 Profile/Bundle/Patch 分层与 cordis:group isolate 分组。
+
+insert:
+  - id: web-provider
+    name: 'wasm:web-search'
+    wasm: examples/provider.wasm
+    config:
+      timeoutMs: 30000
+      apiKeyEnv: SEARCH_API_KEY
+
+  - id: rust-consumer
+    name: 'wasm:rust-search-plugin'
+    wasm: examples/rust-plugin.wasm
+    inject: [web_search]      # 依赖门控：web_search 就绪前不 apply
+    disabled: false
+
+group:
+  # 对应 dsh 的 cordis:group + isolate: { executor: true }
+  - id: shell
+    isolate: [executor]
+    plugins:
+      - id: bash
+        name: 'wasm:bash'
+        wasm: examples/c-plugin.wasm
+        inject: [executor]
+        config:
+          timeoutMs: 5000
+          maxTimeoutMs: 5000

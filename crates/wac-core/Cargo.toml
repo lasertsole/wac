@@ -1,0 +1,8 @@
+[package]
+name = "wac-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cordis-equivalent semantic core, runtime-agnostic"
+
+[dependencies]

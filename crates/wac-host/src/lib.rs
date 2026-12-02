@@ -1,0 +1,15 @@
+//! wac-host — wasmtime host for the wac plugin orchestrator.
+//!
+//! Loads WASM modules as Cordis-equivalent plugins, injects host functions,
+//! and provides the copy-avoidance channels required for fast cross-plugin
+//! communication.
+
+pub mod channel;
+pub mod engine;
+pub mod host;
+pub mod manifest;
+
+pub use channel::{BatchQueue, Handle, ResourceTable, SharedRing, StreamChannel};
+pub use engine::{build_engine, precompile, EngineOptions};
+pub use host::{add_host_functions, is_wasm_module, HostState, WasmPlugin, WasmService};
+pub use manifest::{GroupEntry, Manifest, PluginEntry};

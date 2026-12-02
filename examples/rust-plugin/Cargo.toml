@@ -1,0 +1,18 @@
+[package]
+name = "rust-plugin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.46"
+
+[package.metadata.component]
+package = "wac:cordis"
+
+[package.metadata.component.target]
+path = "../../wit"
+world = "wasm-plugin"

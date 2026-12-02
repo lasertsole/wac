@@ -1,0 +1,10 @@
+# 可直接 `wac run` 的最小可运行插件树。
+# wasmtime 的 Module::new 自动识别 .wat 文本，无需预编译为 .wasm。
+insert:
+  - id: web-provider
+    name: 'wasm:web-search'
+    wasm: examples/provider.wat
+  - id: rust-consumer
+    name: 'wasm:consumer'
+    wasm: examples/consumer.wat
+    inject: [web_search]

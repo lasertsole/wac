@@ -1,0 +1,105 @@
+// wac:cordis — a Cordis-equivalent plugin contract expressed as WIT.
+//
+// Every language that has a wit-bindgen backend can implement `wasm-plugin`:
+//   Rust       : wit-bindgen (native) / cargo component
+//   C / C++    : wit-bindgen c  (generates .h + .c)
+//   Go         : wit-bindgen go / TinyGo
+//   Python     : wit-bindgen python (componentize-py for the other direction)
+//   Java / C#  : jco / componentize-js bridges, or wit-bindgen community backends
+//   JS / TS    : jco + componentize-js
+//
+// The host implements the `host` interface (imported by every plugin).
+
+package wac:cordis@0.1.0;
+
+interface types {
+  /// Error shape returned by all fallible plugin operations.
+  record error {
+    code: u32,
+    message: string,
+  }
+}
+
+/// Host-provided capabilities — the WASM equivalent of Cordis `ctx`.
+///
+/// Performance contract: big or long-lived objects are exposed as `resource`
+/// handles (opaque u32). Only the handle crosses the component boundary; the
+/// payload stays where it is created. This is the Component Model's official
+/// answer to the linear-memory copy problem. See docs/ZERO-COPY.md.
+interface host {
+  use types.{error};
+
+  /// An injectable capability (`ctx.tools`, `ctx.llm`, ...).
+  /// Data stays inside the provider; `invoke` is the only access path.
+  resource service {
+    name: func() -> string;
+    invoke: func(method: string, args: list<u8>) -> result<list<u8>, error>;
+  }
+
+  /// Opaque large payload. Read incrementally; never copy the whole buffer.
+  resource payload {
+    len: func() -> u64;
+    read-chunk: func(offset: u64, max: u32) -> list<u8>;
+  }
+
+  resource event {
+    name: func() -> string;
+    payload: func() -> payload;
+  }
+
+  /// Batch-oriented bulk channel: one crossing instead of N small crossings.
+  resource batch {
+    get-many: func(keys: list<string>) -> list<string>;
+  }
+
+  /// Stream-oriented channel for large/streaming data (WASI 0.3 style).
+  resource byte-stream {
+    read: func(max: u32) -> list<u8>;
+    write: func(chunk: list<u8>) -> result<_, error>;
+    close: func();
+  }
+  open-stream: func(name: string) -> byte-stream;
+
+  // Service registry (ctx.provide / ctx.get)
+  provide: func(name: string, s: borrow<service>) -> u32;   // -> disposer id
+  get: func(name: string) -> option<service>;
+  revoke: func(disposer: u32);
+
+  // Events (ctx.on / ctx.emit)
+  emit: func(e: borrow<event>) -> result<_, error>;
+  on: func(name: string, handler: func(e: borrow<event>)) -> u32;
+  off: func(subscription: u32);
+
+  // Reversible side effects (ctx.effect)
+  effect: func(cleanup: func() -> u32) -> u32;
+  release: func(id: u32);
+
+  // Logging / diagnostics
+  log: func(level: u8, message: string);
+}
+
+/// Every WASM plugin exports this interface — equivalent to a Cordis plugin
+/// module's `name` / `inject` / `apply(ctx)` exports.
+interface plugin {
+  use types.{error};
+
+  record metadata {
+    name: string,
+    inject: list<string>,
+    isolate: string,
+  }
+
+  /// Static declaration read before instantiation for dependency topology.
+  meta: func() -> metadata;
+
+  /// Called once all injected services are ready.
+  apply: func() -> result<_, error>;
+
+  /// Called on unload, before effects are unwound.
+  dispose: func() -> result<_, error>;
+}
+
+world wasm-plugin {
+  import host;
+  export plugin;
+}
