@@ -1,0 +1,15 @@
+[package]
+name = "wac-sdk"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[workspace]
+
+[[example]]
+name = "provider"
+path = "examples/provider.rs"
+crate-type = ["cdylib"]

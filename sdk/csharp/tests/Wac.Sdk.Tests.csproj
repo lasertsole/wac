@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>WacSdk.Tests</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Wac.Sdk.csproj" />
+  </ItemGroup>
+  <!-- Compile the example too, so it cannot drift away from the SDK API. -->
+  <ItemGroup>
+    <Compile Include="../examples/ProviderPlugin.cs" Link="ProviderPlugin.cs" />
+  </ItemGroup>
+</Project>

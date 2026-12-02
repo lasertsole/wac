@@ -1,12 +1,15 @@
 // wac:cordis — a Cordis-equivalent plugin contract expressed as WIT.
 //
-// Every language that has a wit-bindgen backend can implement `wasm-plugin`:
-//   Rust       : wit-bindgen (native) / cargo component
-//   C / C++    : wit-bindgen c  (generates .h + .c)
-//   Go         : wit-bindgen go / TinyGo
-//   Python     : wit-bindgen python (componentize-py for the other direction)
-//   Java / C#  : jco / componentize-js bridges, or wit-bindgen community backends
-//   JS / TS    : jco + componentize-js
+// This is the Component Model TARGET contract. The CURRENT runtime truth source
+// is the core-wasm Flat ABI documented in `sdk/ABI.md`; every `sdk/<lang>/`
+// implements that ABI and is tested with the same host semantics.
+//
+// Component Model toolchains:
+//   Rust / C / C++ / C# : wit-bindgen in-tree backends
+//   Go                 : go.bytecodealliance.org/cmd/wit-bindgen-go
+//   Python             : componentize-py
+//   JS / TS            : componentize-js + jco
+//   Java               : TeaVM-WASI / JNI bridge (official backend removed)
 //
 // The host implements the `host` interface (imported by every plugin).
 
@@ -70,13 +73,16 @@ interface host {
   call: func(service: borrow<service>, args: payload) -> payload; // cross-plugin call
   revoke: func(disposer: u32);
 
-  // Events (ctx.on / ctx.emit)
+  // Events (ctx.on / ctx.emit).
+  // Handlers/cleanups are registered by the NAME of an exported function in
+  // the plugin (the host calls it back), because WIT cannot express a `func`
+  // type as a parameter. This matches the flat core-wasm ABI exactly.
   emit: func(e: borrow<event>) -> result<_, error>;
-  on: func(name: string, handler: func(e: borrow<event>)) -> u32;
+  on: func(name: string, handler-export: string) -> u32;
   off: func(subscription: u32);
 
   // Reversible side effects (ctx.effect)
-  effect: func(cleanup: func() -> u32) -> u32;
+  effect: func(cleanup-export: string) -> u32;
   release: func(id: u32);
 
   // Logging / diagnostics

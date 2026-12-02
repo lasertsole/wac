@@ -106,26 +106,34 @@ register(spec)
 
 ---
 
-## 4. 跨语言机制：WIT 是唯一契约
+## 4. 跨语言机制：两层契约
 
-`wit/cordis.wit` 定义 `world wasm-plugin`：
-- **import host**：插件调用的宿主能力（service/payload/event/batch/stream/resource）
-- **export plugin**：插件实现的 `meta()` / `apply()` / `dispose()`
+本仓库有**两层**跨语言契约，不能混为一谈：
 
-各语言用 `wit-bindgen` 从同一份 WIT 生成两端绑定，因此**语言无关**：
+1. **`wit/cordis.wit` — Component Model 目标契约**
+   定义 `world wasm-plugin`：`import host`（service/payload/event/batch/stream/resource）
+   与 `export plugin`（`meta`/`apply`/`dispose`）。它面向未来的组件化构建，
+   并由 `wit-bindgen` / `componentize-*` 生成前向兼容绑定。
+2. **`sdk/ABI.md` — 当前运行时的可执行真相源**
+   当前 `wac-host` 用 wasmtime 实例化 **core wasm module**，linker 注入模块名 `wac` 的
+   13 个扁平函数；跨边界只传 `u32` 句柄和 UTF-8 `(ptr, len)`。
+   所有 `sdk/<lang>/` 都实现这一层，并被同一套端到端测试驱动。
 
-| 语言 | 插件侧工具链 | 目标 |
-|---|---|---|
-| Rust | `cargo component` / `wit-bindgen` | `wasm32-wasip2` 组件 |
-| C / C++ | `wit-bindgen c` + `wasi-sdk` | `.wasm` 组件 |
-| Go | `wit-bindgen go` / TinyGo | `wasip2` 组件 |
-| Python | `componentize-py` | `.wasm` 组件 |
-| JS / TS | `jco componentize` | `.wasm` 组件 |
-| Java / C# | 社区 wit-bindgen 后端 / jco 桥接 / wasmtime 宿主侧调用 | `.wasm` 组件 |
+| 语言 | SDK 目录 | 当前验证方式 | Component Model 路径 |
+|---|---|---|---|
+| Rust | `sdk/rust/` | native mock 单测 + `wasm32-unknown-unknown` 构建 + `wac run` 跨插件互调 | `wit-bindgen rust` |
+| C | `sdk/c/` | gcc 链接 mock host 运行 13 项断言 | `wit-bindgen c` |
+| C++ | `sdk/cpp/` | g++ 链接 mock host 运行 RAII/API 断言 | `wit-bindgen cpp` |
+| Go | `sdk/go/` | `go test`（mock build tag）+ `GOOS=wasip1 GOARCH=wasm` 构建 | `wit-bindgen-go`（独立工具） |
+| Python | `sdk/python/` | `unittest`（mock imports + bytearray memory） | `componentize-py`（需适配层） |
+| JS / TS | `sdk/javascript/` | node 注入 mock import object，13 项断言 | `jco` / `componentize-js` |
+| Java | `sdk/java/` | `javac` + `java` 运行 `WacTest`（Host 注入） | TeaVM-WASI / JNI 桥（官方后端已移除） |
+| C# | `sdk/csharp/` | gcc mock `libwac.so` + `dotnet run` 断言 | NativeAOT-wasm 自定义导入（实验性） |
 
-> 生产提示：Component Model 需要 `wasm32-wasip2` target 与 `wasm-tools component new`；
-> 本仓库的端到端测试用 core-wasm WAT 模块验证同一套语义（整数 handle ABI），
-> 因为 core-wasm 工具链最稳定且同样跨语言。
+> `wit-bindgen-cli 0.46.0` 的 in-tree 后端为 rust / c / cpp / csharp / moonbit /
+> tiny-go(deprecated)；Go 使用独立的 `go.bytecodealliance.org/cmd/wit-bindgen-go`。
+> Java 的 TeaVM 后端已从官方 wit-bindgen 移除，Python/JS 走 `componentize-*` 生态。
+> 因此 **Flat ABI 才是所有语言都可执行的共同分母**。
 
 ---
 
@@ -153,10 +161,13 @@ register(spec)
 | 边界开销 | 函数调用 | Canonical ABI lift/lower（见 ZERO-COPY.md） |
 
 **已知限制**：
-- `wasm32-wasip2` target 与 `wasm-tools` 需另行安装（当前环境未装），生产构建组件前需准备。
+- `wasm32-wasip2` target 与 `wasm-tools` 需另行安装，生产构建 Component Model 组件前需准备。
 - Component Model resource 的跨组件所有权转移需语言绑定支持；core-wasm 整数 handle 路径无此限制。
 - 池化分配器在受限地址空间需关闭（`EngineOptions.pooling=false`）。
-- C#/Java 的 wit-bindgen 后端成熟度低于 Rust/C/JS，生产可用 jco 桥接或 wasmtime 宿主侧调用兜底。
+- Java 官方 wit-bindgen 后端已移除；C# NativeAOT-wasm 自定义导入仍属实验路径。
+  两者的 SDK 已在 JVM / native mock 层面完成 API 与 ABI 测试，生产 wasm 产物需按各自 README 桥接。
+- Python/JS 的 `componentize-*` 产物是 component，当前 core-wasm host 需要 Flat ABI 适配层；
+  本仓库的 SDK 直接在语言层实现 Flat ABI，避免把适配问题留给最终用户。
 
 ---
 
@@ -166,12 +177,21 @@ register(spec)
 cargo test --workspace
   wac-core  : 7 passed（依赖门控/自动卸载重载/effect 逆序/四模式事件/isolate/HMR/循环依赖）
   wac-host  : 9 passed（零拷贝通道 5 + manifest 2 + engine 2）
-  integration: 3 passed（真实 WASM 插件编排/卸载级联/manifest 解析）
-总计 19 passed, 0 failed
+  integration: 4 passed（WASM 函数互调/卸载级联/effect+事件注册/manifest）
+总计 20 passed, 0 failed
+
+bash scripts/test-sdks.sh all
+  contract : 8 个 SDK 全部包含 13 个 Flat ABI 符号
+  rust     : 6 单测 + wasm 构建 + wac run 跨插件互调 PASS
+  c / cpp  : gcc/g++ mock host 断言 PASS
+  python   : 11 unittest PASS
+  javascript: 13 API node 断言 PASS
+  go / java / csharp: go test + wasm 构建 / javac+WacTest / gcc mock+dotnet 全部 PASS
 ```
 
 运行方式：
 ```bash
 cd wac
 cargo test --workspace
+bash scripts/test-sdks.sh all
 ```

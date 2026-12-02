@@ -1,0 +1,82 @@
+package wac:cordis@0.1.0;
+
+interface types {
+  record error {
+    code: u32,
+    message: string,
+  }
+}
+
+interface host {
+  use types.{error};
+
+  resource service {
+    name: func() -> string;
+    invoke: func(method: string, args: list<u8>) -> result<list<u8>, error>;
+  }
+
+  resource payload {
+    len: func() -> u64;
+    read-chunk: func(offset: u64, max: u32) -> list<u8>;
+  }
+
+  resource event {
+    name: func() -> string;
+    payload: func() -> payload;
+  }
+
+  resource batch {
+    get-many: func(keys: list<string>) -> list<string>;
+  }
+
+  resource byte-stream {
+    read: func(max: u32) -> list<u8>;
+    write: func(chunk: list<u8>) -> result<_, error>;
+    close: func();
+  }
+
+  open-stream: func(name: string) -> byte-stream;
+
+  provide: func(name: string, s: borrow<service>) -> u32;
+
+  get: func(name: string) -> option<service>;
+
+  call: func(service: borrow<service>, args: payload) -> payload;
+
+  revoke: func(disposer: u32);
+
+  emit: func(e: borrow<event>) -> result<_, error>;
+
+  on: func(name: string, handler-export: string) -> u32;
+
+  off: func(subscription: u32);
+
+  effect: func(cleanup-export: string) -> u32;
+
+  release: func(id: u32);
+
+  log: func(level: u8, message: string);
+}
+
+interface plugin {
+  use types.{error};
+
+  record metadata {
+    name: string,
+    inject: list<string>,
+    isolate: string,
+  }
+
+  meta: func() -> metadata;
+
+  apply: func() -> result<_, error>;
+
+  dispose: func() -> result<_, error>;
+}
+
+world wasm-plugin {
+  import types;
+  import host;
+
+  export plugin;
+}

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>WacSdk</RootNamespace>
+    <AssemblyName>Wac.Sdk</AssemblyName>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- src/generated/ is the Component Model preview binding (wit-bindgen).
+       It is kept on disk but not compiled: the current host loads core wasm
+       with the Flat ABI declared in sdk/ABI.md, not a component. -->
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" Exclude="src/generated/**/*.cs" />
+  </ItemGroup>
+</Project>

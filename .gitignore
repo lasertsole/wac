@@ -3,6 +3,14 @@ target/
 **/*.rs.bk
 *.pdb
 
+# .NET build artifacts
+bin/
+obj/
+*.so
+
+# Java build artifacts
+sdk/java/build/
+
 # WASM build outputs (keep .wat sources, ignore compiled artifacts)
 *.wasm
 *.cwasm
@@ -21,3 +29,6 @@ examples/*/generated/
 # Local env
 .env
 .env.local
+
+# Local tool downloads (install via cargo/npm/pip instead)
+.tools/

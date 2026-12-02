@@ -27,7 +27,7 @@
 ## ✨ 特性
 
 - **cordis 语义等价** — Context / Service / `inject` 依赖注入 / `effect` 可逆副作用 / Fiber 状态机 / `isolate` 分组 / 四模式事件，与 DeepSeek Harness 的 cordis 一一映射
-- **真正跨语言** — 一份 [`wit/cordis.wit`](wit/cordis.wit) 契约，各语言用 `wit-bindgen` 生成绑定，插件间可跨语言互相调用功能
+- **真正跨语言** — 两层契约：`wit/cordis.wit` 面向 Component Model，[`sdk/ABI.md`](sdk/ABI.md) 是当前 core-wasm 运行时真相源；8 种语言 SDK 均实现同一套 Flat ABI 并可相互调用
 - **零拷贝通信** — 实现 WASM 官方推荐的 4 条手段：批量传参 / resource handle / shared memory / stream，规避 Canonical ABI 跨边界拷贝
 - **生产级运行时** — 基于 wasmtime，支持 AOT 预编译 `.cwasm`、编译缓存、池化分配器、async 多路复用
 - **声明式插件树** — 类 dsh `cordis.yml` 的 manifest，支持 group/isolate、patch 配置合并、HMR 热替换
@@ -43,6 +43,9 @@ cargo run -p wac-cli -- dump-config examples/manifest.example.yml
 
 # 真实加载两个 WASM 插件并编排（输出 provider-online → consumer-ok，两者 ACTIVE）
 cargo run -p wac-cli -- run examples/manifest.runnable.yml
+
+# 8 种语言 SDK 的契约检查与测试
+bash scripts/test-sdks.sh all
 ```
 
 ## 📚 内容导航
@@ -51,9 +54,11 @@ cargo run -p wac-cli -- run examples/manifest.runnable.yml
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 完整架构：cordis 原语映射、分层、Fiber 状态机、WIT 跨语言契约、与 dsh 差异 |
 | [docs/ZERO-COPY.md](docs/ZERO-COPY.md) | **回答「WASM 通信复制慢，官方怎么解决」**：Canonical ABI 边界税 + 官方 4 手段 + wac 实现 |
-| [wit/cordis.wit](wit/cordis.wit) | 唯一跨语言契约（world wasm-plugin） |
-| [wit/README.md](wit/README.md) | 各语言 wit-bindgen 生成命令 |
-| [examples/](examples/) | Rust / C / WAT 插件示例 + manifest |
+| [sdk/ABI.md](sdk/ABI.md) | **当前运行时可执行契约**：13 个 `wac.*` 导入 / 插件导出 |
+| [sdk/](sdk/) | Rust / C / C++ / Go / Python / Java / C# / JS SDK 与测试 |
+| [wit/cordis.wit](wit/cordis.wit) | Component Model 目标契约（world wasm-plugin） |
+| [wit/README.md](wit/README.md) | 各语言 wit-bindgen 生成命令与后端状态 |
+| [examples/](examples/) | WAT / Rust 插件示例 + manifest |
 
 ## 📁 项目结构
 
@@ -63,9 +68,11 @@ wac/
 │   ├── wac-core/   纯 Rust cordis 语义内核（Context/Service/Effect/Event/Fiber）
 │   ├── wac-host/   wasmtime 宿主（host functions/WASM 生命周期/零拷贝通道/manifest）
 │   └── wac-cli/    validate / run / dump-config
-├── wit/            cordis.wit 跨语言契约
-├── docs/           架构 + 零拷贝专题
-└── examples/       多语言插件示例
+├── wit/             cordis.wit Component Model 契约
+├── sdk/             8 种语言 Flat ABI SDK + 契约说明 + 测试
+├── scripts/         多语言 SDK 测试入口
+├── docs/            架构 + 零拷贝专题
+└── examples/        WAT / Rust 插件示例
 ```
 
 ## 🧠 核心结论
@@ -82,13 +89,22 @@ cargo test --workspace
   wac-host   : 9 passed  （零拷贝通道 5 + manifest 2 + engine 2）
   integration: 4 passed  （WASM 函数互调 / 卸载级联 / effect+事件注册 / manifest）
 总计 20 passed, 0 failed
+
+bash scripts/test-sdks.sh all
+  contract   : 8 个 SDK 全部含 13 个 Flat ABI 符号
+  rust       : 6 单测 + wasm 构建 + wac run 跨插件互调 PASS
+  c / cpp    : gcc/g++ mock host 断言 PASS
+  python     : 11 unittest PASS
+  javascript : 13 API node 断言 PASS
+  go / java / csharp : go test + wasm 构建 / javac+WacTest / gcc mock+dotnet 全部 PASS（工具链缺失时 SKIP）
 ```
 
 ## ⚠️ 已知限制
 
-- 生产级 WIT 组件构建需 `wasm32-wasip2` target 与 `wasm-tools`（本机未装，端到端用 core-wasm WAT 验证同一套语义）
+- 当前 host 加载 core wasm；`wit/cordis.wit` 生成的 Component Model 绑定需适配层或组件宿主，详见 `sdk/ABI.md`
+- 生产级组件构建需 `wasm32-wasip2` target 与 `wasm-tools`；端到端已用 core-wasm 验证同一套语义
 - 受限地址空间下池化分配器需关闭（`EngineOptions.pooling=false`），生产可开启
-- Java / C# 的 wit-bindgen 后端成熟度低于 Rust / C / JS，可用 jco 桥接兜底
+- Java 官方 wit-bindgen 后端已移除，C# NativeAOT-wasm 自定义导入仍属实验路径；两者的 SDK API 已在 JVM / native mock 层测试
 
 ## 📄 License
 

@@ -1,0 +1,11 @@
+# End-to-end proof: a Rust SDK plugin provides `web_search`, and the WAT
+# consumer in examples/ calls it through wac.call.
+# Run from the repository root after building the provider example.
+insert:
+  - id: rust-provider
+    name: 'wasm:rust-sdk-provider'
+    wasm: sdk/rust/target/wasm32-unknown-unknown/debug/examples/provider.wasm
+  - id: wat-consumer
+    name: 'wasm:consumer'
+    wasm: examples/consumer.wat
+    inject: [web_search]
