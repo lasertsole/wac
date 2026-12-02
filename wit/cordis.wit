@@ -60,9 +60,14 @@ interface host {
   }
   open-stream: func(name: string) -> byte-stream;
 
-  // Service registry (ctx.provide / ctx.get)
-  provide: func(name: string, s: borrow<service>) -> u32;   // -> disposer id
+  // Service registry (ctx.provide / ctx.get / invoke).
+  // `provide` registers a capability under a name and returns a handle.
+  // `get` resolves a dependency to a handle (empty when not ready).
+  // `call` bridges into the PROVIDER plugin's function — this is the exact
+  //   mapping of "plugin A depends on plugin B's feature": wasm A calls wasm B.
+  provide: func(name: string, s: borrow<service>) -> u32;   // -> service handle
   get: func(name: string) -> option<service>;
+  call: func(service: borrow<service>, args: payload) -> payload; // cross-plugin call
   revoke: func(disposer: u32);
 
   // Events (ctx.on / ctx.emit)

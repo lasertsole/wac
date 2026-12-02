@@ -66,6 +66,10 @@ fn main() -> Result<()> {
             let engine = build_engine(&opts)?;
             let resources = Arc::new(ResourceTable::new());
             let ring = Arc::new(SharedRing::new(1 << 20));
+            let registry: wac_host::InstanceRegistry =
+                Arc::new(std::sync::Mutex::new(Default::default()));
+            let trace: Arc<std::sync::Mutex<Vec<String>>> =
+                Arc::new(std::sync::Mutex::new(Vec::new()));
             let ctx = Context::new();
 
             let entries = manifest.flatten();
@@ -84,6 +88,8 @@ fn main() -> Result<()> {
                     spec,
                     Arc::clone(&resources),
                     Arc::clone(&ring),
+                    Arc::clone(&registry),
+                    Arc::clone(&trace),
                 )?;
                 ctx.plugin(Arc::new(plugin))?;
             }

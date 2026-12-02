@@ -3,7 +3,7 @@
 [![CI](https://github.com/lasertsole/wac/actions/workflows/ci.yml/badge.svg)](https://github.com/lasertsole/wac/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.98%2B-orange.svg)](https://www.rust-lang.org/)
-[![Tests](https://img.shields.io/badge/tests-19%20passed-brightgreen.svg)](#验证)
+[![Tests](https://img.shields.io/badge/tests-20%20passed-brightgreen.svg)](#验证)
 
 > **把 WASM 像 DeepSeek Harness 使用 cordis 那样编排。**
 >
@@ -11,10 +11,23 @@
 > 任意主流语言（Rust / C / C++ / Go / Python / Java / C# / JS）写插件 → 编译成 WASM →
 > 跨语言相互依赖、热替换、可逆清理。
 
+## 🎯 精确映射（核心）
+
+| dsh cordis | wac |
+|---|---|
+| 一个插件 (`apply(ctx)`) | 一个 WASM 模块实例 |
+| 插件 A 依赖插件 B 的**功能** | **WASM A 调用 WASM B 导出的函数**（host 桥接，跨 Store） |
+| `ctx.provide('tools', impl)` | `wac.provide(name, export_fn)` — 注册**函数服务** |
+| `ctx.tools.xxx(...)` | `wac.get(name)` + `wac.call(svc_handle, arg_handle)` |
+| `ctx.effect` / `ctx.on` / `ctx.emit` | `wac.effect` / `wac.on` / `wac.emit` |
+| 依赖消失自动卸载 | provider 卸载 → 函数服务撤销 → consumer 自动 `DISPOSED` |
+
+服务是**可调用能力**而非被动数据；参数/结果用整数句柄零拷贝传递。详见 [架构文档 §1.5](docs/ARCHITECTURE.md#15-精确映射插件功能依赖与注册机制)。
+
 ## ✨ 特性
 
 - **cordis 语义等价** — Context / Service / `inject` 依赖注入 / `effect` 可逆副作用 / Fiber 状态机 / `isolate` 分组 / 四模式事件，与 DeepSeek Harness 的 cordis 一一映射
-- **真正跨语言** — 一份 [`wit/cordis.wit`](wit/cordis.wit) 契约，各语言用 `wit-bindgen` 生成绑定，插件间可跨语言互相依赖
+- **真正跨语言** — 一份 [`wit/cordis.wit`](wit/cordis.wit) 契约，各语言用 `wit-bindgen` 生成绑定，插件间可跨语言互相调用功能
 - **零拷贝通信** — 实现 WASM 官方推荐的 4 条手段：批量传参 / resource handle / shared memory / stream，规避 Canonical ABI 跨边界拷贝
 - **生产级运行时** — 基于 wasmtime，支持 AOT 预编译 `.cwasm`、编译缓存、池化分配器、async 多路复用
 - **声明式插件树** — 类 dsh `cordis.yml` 的 manifest，支持 group/isolate、patch 配置合并、HMR 热替换
@@ -24,7 +37,7 @@
 
 ```bash
 git clone https://github.com/lasertsole/wac.git && cd wac
-cargo test --workspace     # 19 个测试全过
+cargo test --workspace     # 20 个测试全过
 cargo run -p wac-cli -- validate examples/manifest.example.yml
 cargo run -p wac-cli -- dump-config examples/manifest.example.yml
 
@@ -67,8 +80,8 @@ WASM 用 **WIT 契约 + resource handle + shared memory** 承载这套语义，
 cargo test --workspace
   wac-core   : 7 passed  （依赖门控 / 自动卸载重载 / effect 逆序 / 四模式事件 / isolate / HMR / 循环依赖）
   wac-host   : 9 passed  （零拷贝通道 5 + manifest 2 + engine 2）
-  integration: 3 passed  （真实 WASM 插件编排 / 卸载级联 / manifest 解析）
-总计 19 passed, 0 failed
+  integration: 4 passed  （WASM 函数互调 / 卸载级联 / effect+事件注册 / manifest）
+总计 20 passed, 0 failed
 ```
 
 ## ⚠️ 已知限制

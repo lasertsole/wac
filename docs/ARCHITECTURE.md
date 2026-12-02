@@ -26,6 +26,27 @@ dsh 的关键设计主张同样成立：**插件注册是可逆副作用**，不
 
 ---
 
+## 1.5 精确映射：插件、功能依赖与注册机制
+
+这是最容易做错的地方，逐条对齐（已由端到端测试证明）：
+
+| dsh cordis 中的事实 | wac 中的对应物 | 证据 |
+|---|---|---|
+| **一个插件** = 一个 `apply(ctx)` 模块 | **一个 WASM 模块实例**（一个 `.wasm` → 一个 `Store`+`Instance`） | `WasmPlugin` 实现 `PluginRuntime` |
+| 插件 A 的功能依赖插件 B 的功能 | **WASM A 调用 WASM B 导出的函数**（经 host 桥接，跨 Store） | 测试 `wasm_function_calls_another_wasm_function` |
+| `ctx.provide('tools', impl)` | `wac.provide(name, export_fn)` — 注册的是**函数服务**，不是数据 | `WasmService{provider, export_fn}` |
+| `ctx.tools.xxx(...)`（消费方调用） | `wac.get(name)` → 服务句柄；`wac.call(svc_handle, arg_handle)` → 进入提供方函数 | host `call` 桥接 |
+| 服务是可调用能力，不是被动数据 | 服务句柄指向函数；参数/结果用 `resource` 句柄零拷贝传递 | ResourceTable + u32 handle |
+| `ctx.effect(cleanup)` | `wac.effect(cleanup_export_fn)` — 卸载时调用该导出函数 | 测试 `effect_and_event_registration_fire_and_unwind` |
+| `ctx.on(event, handler)` / `ctx.emit` | `wac.on(event, handler_export_fn)` / `wac.emit(event, arg_handle)` | 同上 |
+| 依赖消失自动卸载 | provider 卸载 → 函数服务撤销 → consumer 走 `UNLOADING→DISPOSED` | 测试 `removing_provider_function_unloads_consumer` |
+
+**为什么需要 host 桥接**：wasmtime 中每个插件实例绑定在自己的 `Store` 上，wasm 无法直接调用另一个 Store 的函数。host 维护 `InstanceRegistry`，`wac.call` 时查到提供方的活实例，在其 Store 内调用导出函数。参数用整数句柄传递，大 payload 留在 ResourceTable，不跨边界复制。
+
+**实例生命周期**：插件实例在 `apply()` 时创建并常驻注册表（ACTIVE 期间），这样其它插件才能调用它的服务函数；`dispose()` 时调用导出函数并从注册表移除；effect 的 disposer 持有自己的实例 Arc，所以即使实例已从注册表移除，卸载时的 cleanup 仍能执行。
+
+---
+
 ## 2. 分层架构
 
 ```
